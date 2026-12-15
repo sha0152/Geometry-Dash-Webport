@@ -1,0 +1,9 @@
+name = "geometry-dash-webport"
+compatibility_date = "2025-01-01"
+
+# Only index.html and sw.js are served from this origin. Game data, WASM and
+# songs load from the CDN referenced by <base href>. Cloudflare's build command
+# copies the two files into ./dist before `wrangler deploy`.
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"
