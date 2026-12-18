@@ -4482,10 +4482,11 @@ document.addEventListener('pointerdown',firstPointerDown,true);
   if (new URLSearchParams(location.search).get('sw') === '0') return;
   if (!(location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) return;
   try {
-    /* Absolute: <base href> points at the asset CDN, so even a leading-slash
-       path would resolve to cdn.jsdelivr.net and be rejected as cross-origin. */
-    navigator.serviceWorker.register(location.origin + '/sw.js', {
-      scope: location.origin + '/',
+    /* Resolve against the page URL, not <base href>: the base points at the
+       asset CDN, while sw.js sits next to index.html. This also keeps the
+       worker working from a GitHub Pages project subpath. */
+    var swUrl = new URL('sw.js', location.href);
+    navigator.serviceWorker.register(swUrl.href, {
       updateViaCache: 'none'
     }).catch(function (error) {
       console.error('Service worker registration failed:', error);

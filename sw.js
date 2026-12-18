@@ -12,9 +12,15 @@
  * alone on purpose: caching them would duplicate data the page already stores
  * and could serve stale levels.
  */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = 'gd-shell-' + VERSION;
-const CORE = ['/', '/index.html'];
+/* Relative to the worker so the shell also works from a GitHub Pages project
+   subpath such as https://user.github.io/repo/. */
+const SCOPE = new URL('./', self.location.href);
+const SHELL = SCOPE.href;
+const SHELL_INDEX = new URL('index.html', SCOPE).href;
+const SCOPE_PATH = SCOPE.pathname;
+const CORE = [SHELL, SHELL_INDEX];
 const NAV_TIMEOUT_MS = 9000;
 
 self.addEventListener('install', (event) => {
@@ -48,8 +54,8 @@ function timeout(ms) {
 }
 
 async function shellResponse() {
-  return (await caches.match('/')) ||
-    (await caches.match('/index.html')) ||
+  return (await caches.match(SHELL)) ||
+    (await caches.match(SHELL_INDEX)) ||
     new Response(
       '<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">' +
       '<body style="background:#000;color:#ddd;font:16px/1.6 system-ui;padding:24px">' +
@@ -68,7 +74,7 @@ self.addEventListener('fetch', (event) => {
   let url;
   try { url = new URL(req.url); } catch (e) { return; }
   if (url.origin !== self.location.origin) return;
-  if (url.pathname !== '/' && url.pathname !== '/index.html') return;
+  if (url.pathname !== SCOPE_PATH && url.pathname !== SCOPE_PATH + 'index.html') return;
 
   if (req.mode === 'navigate') {
     event.respondWith((async () => {
@@ -76,7 +82,7 @@ self.addEventListener('fetch', (event) => {
         const res = await Promise.race([fetch(req), timeout(NAV_TIMEOUT_MS)]);
         if (res && res.ok) {
           const cache = await caches.open(CACHE);
-          cache.put('/', res.clone()).catch(() => {});
+          cache.put(SHELL, res.clone()).catch(() => {});
           return res;
         }
         throw new Error('bad status');
