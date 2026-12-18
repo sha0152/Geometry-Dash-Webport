@@ -147,14 +147,14 @@ var wispFailures=0,wispDisabledUntil=0;
 function noteWispSuccess(){wispFailures=0;wispDisabledUntil=0;}
 function noteWispFailure(){wispFailures++;try{if(window.__gdWispClient&&window.__gdWispClient.session&&window.__gdWispClient.session.close)window.__gdWispClient.session.close();}catch(e){}clientPromise=null;window.__gdWispClient=null;window.__gdWispReady=false;if(wispFailures>=3)wispDisabledUntil=Date.now()+30000;}
 function wispUsable(){return Date.now()>=wispDisabledUntil;}
-async function doFetch(input,init,target){init=init||{};var m=String(init.method||(input&&input.method)||'GET').toUpperCase(),u=new URL(target||((typeof input==='string')?input:input.url),document.baseURI),b=await bodyOf(input,init,m),h=headerObj(init.headers!=null?init.headers:(input&&input.headers)),signal=init.signal;for(var hop=0;hop<6;hop++){var c,p;try{c=await getClient();p=await timeout(c.session.fetch(u.href,{method:m,headers:h,body:b,redirect:'manual',signal:signal}),25000,'WISP request');}catch(err){noteWispFailure();throw err;}noteWispSuccess();var a=rawPairs(p),st=Number(p.status)||0;if(st===403||st===429||st===503)throw new TypeError('WISP upstream refused '+st);if(st>=300&&st<400){var loc=null;a.forEach(function(q){if(String(q[0]).toLowerCase()==='location')loc=q[1];});if(loc){u=new URL(loc,u);if(st!==307&&st!==308){m='GET';b=undefined;delete h['Content-Type'];delete h['content-type'];}continue;}}return new Response(st===204||st===304||m==='HEAD'?null:p.body,{status:st,statusText:p.statusText||'',headers:respHeaders(p)});}throw new TypeError('too many WISP redirects');}
+async function doFetch(input,init,target){init=init||{};var m=String(init.method||(input&&input.method)||'GET').toUpperCase(),u=new URL(target||((typeof input==='string')?input:input.url),document.baseURI),b=await bodyOf(input,init,m),h=headerObj(init.headers!=null?init.headers:(input&&input.headers)),signal=init.signal,retried=false;for(var hop=0;hop<6;hop++){var c,p;try{c=await getClient();p=await timeout(c.session.fetch(u.href,{method:m,headers:h,body:b,redirect:'manual',signal:signal}),25000,'WISP request');}catch(err){noteWispFailure();throw err;}noteWispSuccess();var a=rawPairs(p),st=Number(p.status)||0;if(st===403||st===429||st===503){if(st!==403&&!retried&&(u.hostname.endsWith('boomlings.com')||u.hostname.endsWith('ngfiles.com')||u.hostname.endsWith('b-cdn.net'))){retried=true;await new Promise(function(r){setTimeout(r,1200);});continue;}throw new TypeError('WISP upstream refused '+st);}if(st>=300&&st<400){var loc=null;a.forEach(function(q){if(String(q[0]).toLowerCase()==='location')loc=q[1];});if(loc){u=new URL(loc,u);if(st!==307&&st!==308){m='GET';b=undefined;delete h['Content-Type'];delete h['content-type'];}continue;}}return new Response(st===204||st===304||m==='HEAD'?null:p.body,{status:st,statusText:p.statusText||'',headers:respHeaders(p)});}throw new TypeError('too many WISP redirects');}
 var nativeOpen=XMLHttpRequest.prototype.open,nativeSend=XMLHttpRequest.prototype.send,nativeSet=XMLHttpRequest.prototype.setRequestHeader,nativeGet=XMLHttpRequest.prototype.getResponseHeader,nativeAll=XMLHttpRequest.prototype.getAllResponseHeaders,nativeAbort=XMLHttpRequest.prototype.abort;
 function ev(x,t){try{x.dispatchEvent(new Event(t));}catch(e){}}
 function def(o,n,g,set){try{Object.defineProperty(o,n,{configurable:true,enumerable:true,get:g,set:set});}catch(e){}}
 function hval(s,n){n=String(n).toLowerCase();for(var i=0;i<s.rh.length;i++)if(String(s.rh[i][0]).toLowerCase()===n)return String(s.rh[i][1]);return null;}
 function hall(s){var z='';for(var i=0;i<s.rh.length;i++)z+=s.rh[i][0]+': '+s.rh[i][1]+'\r\n';return z;}
 function install(x,s){def(x,'readyState',function(){return s.rs});def(x,'status',function(){return s.st});def(x,'statusText',function(){return s.stt});def(x,'responseURL',function(){return s.url});def(x,'responseType',function(){return s.rt},function(v){if(!s.sent)s.rt=String(v||'')});def(x,'responseText',function(){if(s.rt&&s.rt!=='text')throw new DOMException('responseText is unavailable for the responseType','InvalidStateError');return s.txt||''});def(x,'response',function(){return s.res});def(x,'responseXML',function(){return null});}
-async function finish(x,s,b){var p=null;try{var c=await getClient(),u=new URL(s.url,document.baseURI);p=await timeout(c.session.fetch(u.href,{method:s.m,headers:headerObj(s.h),body:b,redirect:'manual',signal:s.ctrl.signal}),25000,'WISP XHR');noteWispSuccess();}catch(e){noteWispFailure();p=null;}if(s.ab)return;var st=p?(Number(p.status)||0):0;if(!p||st===403||st===429||st===503){var account=typeof window.__gdAccountRequest==='function'&&window.__gdAccountRequest(s.url,s.m);if(account&&typeof window.__gdAccountFetch==='function'){try{p=await window.__gdAccountFetch(s.url,{method:s.m,headers:headerObj(s.h),body:b,signal:s.ctrl.signal},s.url);}catch(e2){p=null;}}else if(typeof window.__gdProxyChainFetch==='function'){try{p=await window.__gdProxyChainFetch(s.url,{method:s.m,headers:headerObj(s.h),body:b,signal:s.ctrl.signal});}catch(e2){p=null;}}}if(!p){try{nativeOpen.apply(x,s.args);x.responseType=s.rt;for(var i=0;i<s.h.length;i++)nativeSet.call(x,s.h[i][0],s.h[i][1]);nativeSend.call(x,b);}catch(f){s.rs=4;ev(x,'readystatechange');ev(x,'error');ev(x,'loadend');try{console.warn('[gd-wisp] XHR failed:',s.url);}catch(_){}}return;}try{if(s.ab)return;s.st=Number(p.status)||0;s.stt=String(p.statusText||'');s.rh=rawPairs(p);s.rs=2;ev(x,'readystatechange');var rr=new Response(p.body,{status:s.st,statusText:s.stt,headers:respHeaders(p)}),bytes=await rr.arrayBuffer();if(s.ab)return;if(s.rt==='arraybuffer'){s.res=bytes;s.txt='';}else if(s.rt==='blob'){s.res=new Blob([bytes],{type:hval(s,'content-type')||'application/octet-stream'});s.txt='';}else if(s.rt==='json'){var jt=new TextDecoder().decode(bytes);s.txt='';try{s.res=jt?JSON.parse(jt):null;}catch(e){s.res=null;}}else{s.txt=new TextDecoder().decode(bytes);s.res=s.txt;}s.rs=3;ev(x,'readystatechange');s.rs=4;ev(x,'readystatechange');ev(x,'load');ev(x,'loadend');}catch(e){if(s.ab)return;s.rs=4;ev(x,'readystatechange');ev(x,'error');ev(x,'loadend');try{console.warn('[gd-wisp] XHR delivery failed:',s.url,e);}catch(_){}}}
+async function finish(x,s,b){var p=null;try{p=await timeout(window.__gdWispFetch(s.url,{method:s.m,headers:headerObj(s.h),body:b,signal:s.ctrl.signal},s.url),25000,'WISP XHR');noteWispSuccess();}catch(e){noteWispFailure();p=null;}if(s.ab)return;var st=p?(Number(p.status)||0):0;if(!p||st===403||st===429||st===503){var account=typeof window.__gdAccountRequest==='function'&&window.__gdAccountRequest(s.url,s.m);if(account&&typeof window.__gdAccountFetch==='function'){try{p=await window.__gdAccountFetch(s.url,{method:s.m,headers:headerObj(s.h),body:b,signal:s.ctrl.signal},s.url);}catch(e2){p=null;}}else if(typeof window.__gdProxyChainFetch==='function'){try{p=await window.__gdProxyChainFetch(s.url,{method:s.m,headers:headerObj(s.h),body:b,signal:s.ctrl.signal});}catch(e2){p=null;}}}if(!p){try{nativeOpen.apply(x,s.args);x.responseType=s.rt;for(var i=0;i<s.h.length;i++)nativeSet.call(x,s.h[i][0],s.h[i][1]);nativeSend.call(x,b);}catch(f){s.rs=4;ev(x,'readystatechange');ev(x,'error');ev(x,'loadend');try{console.warn('[gd-wisp] XHR failed:',s.url);}catch(_){}}return;}try{if(s.ab)return;s.st=Number(p.status)||0;s.stt=String(p.statusText||'');s.rh=rawPairs(p);s.rs=2;ev(x,'readystatechange');var rr=new Response(p.body,{status:s.st,statusText:s.stt,headers:respHeaders(p)}),bytes=await rr.arrayBuffer();if(s.ab)return;if(s.rt==='arraybuffer'){s.res=bytes;s.txt='';}else if(s.rt==='blob'){s.res=new Blob([bytes],{type:hval(s,'content-type')||'application/octet-stream'});s.txt='';}else if(s.rt==='json'){var jt=new TextDecoder().decode(bytes);s.txt='';try{s.res=jt?JSON.parse(jt):null;}catch(e){s.res=null;}}else{s.txt=new TextDecoder().decode(bytes);s.res=s.txt;}s.rs=3;ev(x,'readystatechange');s.rs=4;ev(x,'readystatechange');ev(x,'load');ev(x,'loadend');}catch(e){if(s.ab)return;s.rs=4;ev(x,'readystatechange');ev(x,'error');ev(x,'loadend');try{console.warn('[gd-wisp] XHR delivery failed:',s.url,e);}catch(_){}}}
 function wopen(m,url,async,user,password){if(async===false||typeof url!=='string'||!eligible(url)){this.__gdWispXhrState=null;return nativeOpen.apply(this,arguments);}var s={m:String(m||'GET').toUpperCase(),url:String(url),args:Array.prototype.slice.call(arguments),rs:1,st:0,stt:'',rt:'',txt:'',res:null,h:[],rh:[],sent:false,ab:false,ctrl:new AbortController()};this.__gdWispXhrState=s;install(this,s);ev(this,'readystatechange');}
 function wsend(b){var s=this.__gdWispXhrState;if(!s)return nativeSend.apply(this,arguments);s.sent=true;if(b instanceof URLSearchParams){b=b.toString();if(!s.h.some(function(p){return p[0].toLowerCase()==='content-type';}))s.h.push(['Content-Type','application/x-www-form-urlencoded;charset=UTF-8']);}ev(this,'loadstart');finish(this,s,b);}
 window.__gdWispEligible=eligible;
@@ -199,8 +199,12 @@ function accountRequest(target,method){return String(method).toUpperCase()==="PO
 function accountDebugEnabled(){return /[?&]debug(=|&|$)/.test(location.search);}
 function accountDebug(base,response){if(!accountDebugEnabled())return;var worker;try{worker=new URL(base).hostname;}catch(e){worker=base;}console.log("[login] Worker: "+worker+" Response: "+response);}
 function responseValue(response){return response.clone().text().then(function(text){return text;},function(){return "<response unavailable>";});}
-function accountBases(){var all=window.__gdAccountProxyBases||[];var allowed=all.filter(function(b){return b.indexOf("ale7208.workers.dev")>=0;});return allowed.length?allowed:all;}
-function accountFetch(input,init,target){target=target||(typeof input==="string"?input:(input&&input.url));var bases=accountBases();if(!bases.length)return Promise.reject(new TypeError("no account proxy configured"));var first=nextAccountProxy%bases.length;nextAccountProxy=(nextAccountProxy+1)%bases.length;var template=typeof Request!=="undefined"&&input instanceof Request?input.clone():null;function tryWorker(offset,retry){var base=bases[(first+offset)%bases.length],url=window.__gdProxyBuild(base,target),out=typeof input==="string"?url:(template?new Request(url,template.clone()):url);function decide(response){if(response.status>=200&&response.status<300)return response;if(offset+1<bases.length)return tryWorker(offset+1,retry);if(retry<1)return new Promise(function(resolve){setTimeout(resolve,800);}).then(function(){return tryWorker(0,retry+1);});return response;}return nativeFetch(out,init).then(function(response){if(!accountDebugEnabled())return decide(response);return responseValue(response).then(function(text){accountDebug(base,text);return decide(response);});},function(error){accountDebug(base,"<network error>");if(offset+1<bases.length)return tryWorker(offset+1,retry);if(retry<1)return new Promise(function(resolve){setTimeout(resolve,800);}).then(function(){return tryWorker(0,retry+1);});throw error;});}return tryWorker(0,0);}
+function badAccountBody(text){return !text||!String(text).trim()||/^\s*</.test(text);}
+function trustedAccountHost(host){return host==="boomlings.ale7208.workers.dev"||host==="boomlings.ale728.workers.dev"||host==="boomlings.ale720.workers.dev";}
+function isTrustedAccountProxy(base){try{return trustedAccountHost(new URL(base).hostname);}catch(e){return false;}}
+function accountBases(){var all=window.__gdAccountProxyBases||[];return all.filter(isTrustedAccountProxy);}
+function accountFetch(input,init,target){target=target||(typeof input==="string"?input:(input&&input.url));var bases=accountBases();if(!bases.length)return Promise.reject(new TypeError("no account proxy configured"));var first=nextAccountProxy%bases.length;nextAccountProxy=(nextAccountProxy+1)%bases.length;var template=typeof Request!=="undefined"&&input instanceof Request?input.clone():null;function tryWorker(offset,retry){var base=bases[(first+offset)%bases.length],url=window.__gdProxyBuild(base,target),out=typeof input==="string"?url:(template?new Request(url,template.clone()):url);function nextAttempt(){if(offset+1<bases.length)return tryWorker(offset+1,retry);if(retry<1)return new Promise(function(resolve){setTimeout(resolve,800);}).then(function(){return tryWorker(0,retry+1);});return null;}
+function decide(response){if(response.status>=200&&response.status<300){return response.clone().text().then(function(text){if(badAccountBody(text)){var next=nextAttempt();if(next)return next;throw new TypeError("account proxy returned an unusable body");}return response;});}var next=nextAttempt();return next||response;}return nativeFetch(out,init).then(function(response){if(!accountDebugEnabled())return decide(response);return responseValue(response).then(function(text){accountDebug(base,text);return decide(response);});},function(error){accountDebug(base,"<network error>");var next=nextAttempt();if(next)return next;throw error;});}return tryWorker(0,0);}
 window.__gdAccountRequest=accountRequest;
 window.__gdAccountFetch=accountFetch;
 window.__gdAccountBases=accountBases;
@@ -214,7 +218,7 @@ function skipped(base,target){if(fallbackWorker(base)&&target.toLowerCase().inde
 function nextProxy(target,idx){for(var i=idx+1;i<window.__gdProxyBases.length;i++)if(!skipped(window.__gdProxyBases[i],target))return i;return -1;}
 function cloudflareHtml(res){var type=(res.headers.get("content-type")||"").toLowerCase();if(type.indexOf("html")<0)return Promise.resolve(false);if((res.headers.get("server")||"").toLowerCase().indexOf("cloudflare")>=0||res.headers.get("cf-ray"))return Promise.resolve(true);return res.clone().text().then(function(body){return /cloudflare|cf-error|error\s*1027/i.test(body);});}
 function attempt(input,init,target,idx){
-if(idx>=0&&secret(init)){var trusted=-1;for(var ti=0;ti<window.__gdProxyBases.length;ti++)if(window.__gdProxyBases[ti].indexOf("ale7208.workers.dev")>=0){trusted=ti;break;}if(trusted<0)return Promise.reject(new TypeError("no trusted proxy available for login data"));if(idx!==trusted)return attempt(input,init,target,trusted);}
+if(idx>=0&&secret(init)){var trusted=-1;for(var ti=0;ti<window.__gdProxyBases.length;ti++)if(isTrustedAccountProxy(window.__gdProxyBases[ti])){trusted=ti;break;}if(trusted<0)return Promise.reject(new TypeError("no trusted proxy available for login data"));if(idx!==trusted)return attempt(input,init,target,trusted);}
 var base=window.__gdProxyBases[idx];
 if(!secret(init)&&skipped(base,target)){var next=nextProxy(target,idx);return next<0?Promise.reject(new TypeError("no eligible proxy available")):attempt(input,init,target,next);}
 var url=window.__gdProxyBuild(base,target);
@@ -232,7 +236,28 @@ XMLHttpRequest.prototype.open=function(method,url){this.__gdProxyWorkerBase=null
 XMLHttpRequest.prototype.setRequestHeader=function(name,value){var ws=this.__gdWispXhrState;if(ws){ws.h.push([String(name),String(value)]);return;}var account=this.__gdAccountState,state=this.__gdProxyState;if(account)account.headers.push([name,value]);else if(state)state.headers.push([name,value]);return nativeSetRequestHeader.apply(this,arguments);};
 function localScoreXhr(xhr,target){var state=1;function define(name,get){Object.defineProperty(xhr,name,{configurable:true,get:get});}define("readyState",function(){return state;});define("status",function(){return state>=2?200:0;});define("statusText",function(){return state>=2?"OK":"";});define("responseURL",function(){return state>=2?target:"";});define("responseText",function(){if(xhr.responseType!==""&&xhr.responseType!=="text")throw new DOMException("responseText is unavailable for this responseType","InvalidStateError");return state>=3?"1":"";});define("response",function(){if(state<3)return null;switch(xhr.responseType){case "json":return 1;case "arraybuffer":return new TextEncoder().encode("1").buffer;case "blob":return new Blob(["1"],{type:"text/plain;charset=UTF-8"});case "document":return null;default:return "1";}});xhr.getResponseHeader=function(name){return String(name).toLowerCase()==="content-type"?"text/plain;charset=UTF-8":null;};xhr.getAllResponseHeaders=function(){return "content-type: text/plain;charset=UTF-8\r\n";};xhr.dispatchEvent(new Event("loadstart"));setTimeout(function(){state=2;xhr.dispatchEvent(new Event("readystatechange"));state=3;xhr.dispatchEvent(new Event("readystatechange"));state=4;xhr.dispatchEvent(new Event("readystatechange"));xhr.dispatchEvent(new Event("load"));xhr.dispatchEvent(new Event("loadend"));},0);}
 function accountResponseValue(xhr){try{if(xhr.responseType===""||xhr.responseType==="text")return xhr.responseText;var value=xhr.response;return typeof value==="string"?value:JSON.stringify(value);}catch(e){return "<response unavailable>";}}
-function retryAccountXhr(xhr,event){var state=xhr.__gdAccountState;if(!state)return false;var bases=state.bases||window.__gdAccountProxyBases;if(event.type==="loadend"){if(state.suppressLoadEnd){state.suppressLoadEnd=false;event.stopImmediatePropagation();return true;}return false;}if(event.type==="readystatechange"){var more=state.attempt+1<bases.length||state.retries<1;if(state.inFlight&&more&&xhr.readyState===4&&!(xhr.status>=200&&xhr.status<300))event.stopImmediatePropagation();return false;}if(!state.inFlight)return false;var base=bases[(state.first+state.attempt)%bases.length];accountDebug(base,event.type==="load"?accountResponseValue(xhr):"<network error>");if(event.type==="load"&&xhr.status>=200&&xhr.status<300){state.inFlight=false;return false;}var hasNext=state.attempt+1<bases.length;if(!hasNext&&state.retries>=1){state.inFlight=false;return false;}event.stopImmediatePropagation();state.inFlight=false;state.suppressLoadEnd=true;if(hasNext)state.attempt++;else{state.attempt=0;state.retries++;}setTimeout(function(){var nextBase=bases[(state.first+state.attempt)%bases.length],args=state.openArgs.slice(),timeout=xhr.timeout,withCredentials=xhr.withCredentials,responseType=xhr.responseType;args[1]=window.__gdProxyBuild(nextBase,state.target);nativeOpen.apply(xhr,args);xhr.timeout=timeout;xhr.withCredentials=withCredentials;xhr.responseType=responseType;for(var i=0;i<state.headers.length;i++)nativeSetRequestHeader.call(xhr,state.headers[i][0],state.headers[i][1]);state.inFlight=true;nativeSend.call(xhr,state.body);},hasNext?0:800);return true;}
+function retryAccountXhr(xhr,event){
+var state=xhr.__gdAccountState;if(!state)return false;
+var bases=state.bases||window.__gdAccountProxyBases;
+if(event.type==="loadend"){if(state.suppressLoadEnd){state.suppressLoadEnd=false;event.stopImmediatePropagation();return true;}return false;}
+if(event.type==="readystatechange"){
+var ok=xhr.status>=200&&xhr.status<300;
+if(ok&&xhr.readyState===4&&badAccountBody(accountResponseValue(xhr)))ok=false;
+var more=state.attempt+1<bases.length||state.retries<1;
+if(state.inFlight&&more&&xhr.readyState===4&&!ok)event.stopImmediatePropagation();
+return false;
+}
+if(!state.inFlight)return false;
+var base=bases[(state.first+state.attempt)%bases.length];
+accountDebug(base,event.type==="load"?accountResponseValue(xhr):"<network error>");
+if(event.type==="load"&&xhr.status>=200&&xhr.status<300&&!badAccountBody(accountResponseValue(xhr))){state.inFlight=false;return false;}
+var hasNext=state.attempt+1<bases.length;
+if(!hasNext&&state.retries>=1){state.inFlight=false;return false;}
+event.stopImmediatePropagation();state.inFlight=false;state.suppressLoadEnd=true;
+if(hasNext)state.attempt++;else{state.attempt=0;state.retries++;}
+setTimeout(function(){var nextBase=bases[(state.first+state.attempt)%bases.length],args=state.openArgs.slice(),timeout=xhr.timeout,withCredentials=xhr.withCredentials,responseType=xhr.responseType;args[1]=window.__gdProxyBuild(nextBase,state.target);nativeOpen.apply(xhr,args);xhr.timeout=timeout;xhr.withCredentials=withCredentials;xhr.responseType=responseType;for(var i=0;i<state.headers.length;i++)nativeSetRequestHeader.call(xhr,state.headers[i][0],state.headers[i][1]);state.inFlight=true;nativeSend.call(xhr,state.body);},hasNext?0:800);
+return true;
+}
 function proxyXhrCloudflare(xhr){var type=(xhr.getResponseHeader("content-type")||"").toLowerCase();if(type.indexOf("html")<0)return false;if((xhr.getResponseHeader("server")||"").toLowerCase().indexOf("cloudflare")>=0||xhr.getResponseHeader("cf-ray"))return true;try{return (xhr.responseType===""||xhr.responseType==="text")&&/cloudflare|cf-error|error\s*1027/i.test(xhr.responseText);}catch(e){return false;}}
 function proxyXhrShouldRetry(xhr){return retryable(xhr.status)||xhr.status===1027||proxyXhrCloudflare(xhr);}
 function retryProxyXhr(xhr,event){var state=xhr.__gdProxyState;if(!state)return false;if(event.type==="loadend"){if(state.suppressLoadEnd){state.suppressLoadEnd=false;event.stopImmediatePropagation();return true;}return false;}var next=nextProxy(state.target,state.index);if(event.type==="readystatechange"){if(state.inFlight&&next>=0&&xhr.readyState===4&&proxyXhrShouldRetry(xhr))event.stopImmediatePropagation();return false;}if(!state.inFlight)return false;if(event.type==="load"&&!proxyXhrShouldRetry(xhr)){state.inFlight=false;return false;}if(event.type!=="load"&&event.type!=="error"&&event.type!=="timeout")return false;if(xhr.status===429||xhr.status===1027||proxyXhrCloudflare(xhr))coolDown(window.__gdProxyBases[state.index]);if(next<0){state.inFlight=false;return false;}event.stopImmediatePropagation();state.inFlight=false;state.suppressLoadEnd=true;state.index=next;setTimeout(function(){var args=state.openArgs.slice(),timeout=xhr.timeout,withCredentials=xhr.withCredentials,responseType=xhr.responseType;args[1]=window.__gdProxyBuild(window.__gdProxyBases[state.index],state.target);nativeOpen.apply(xhr,args);xhr.timeout=timeout;xhr.withCredentials=withCredentials;xhr.responseType=responseType;for(var i=0;i<state.headers.length;i++)nativeSetRequestHeader.call(xhr,state.headers[i][0],state.headers[i][1]);state.inFlight=true;nativeSend.call(xhr,state.body);},0);return true;}
@@ -304,21 +329,61 @@ function __gdNgWithTimeout(task, ms, label) {
 
 function __gdNgSongId(url) {
   try {
-    var u = new URL(String(url || ''));
+    var u = new URL(__gdNgNormalizeUrl(url));
     var host = u.hostname.toLowerCase();
-    if (host !== 'www.newgrounds.com' && host !== 'newgrounds.com') return null;
-    var match = /^\/audio\/download\/(\d{1,12})\/?$/i.exec(u.pathname);
-    return match ? match[1] : null;
+    var match;
+    if (host === 'www.newgrounds.com' || host === 'newgrounds.com') {
+      match = /^\/audio\/(?:download|listen)\/(\d{1,12})\/?$/i.exec(u.pathname);
+      return match ? match[1] : null;
+    }
+    if (host === 'audio.ngfiles.com' || host === 'audio-download.ngfiles.com') {
+      match = /(?:^|\/)(\d{4,20})[_\.-]/i.exec(u.pathname);
+      if (!match) return null;
+      var id = match[1];
+      for (var len = 8; len >= 4; --len) {
+        if (id.length <= len) continue;
+        var tail = id.slice(-len), head = id.slice(0, id.length - len);
+        if (Number(head) === Math.floor(Number(tail) / 1000) * 1000) return tail;
+      }
+      return id.length <= 8 ? id : id.slice(-6);
+    }
+    if (host === 'geometrydashcontent.b-cdn.net' || host === 'geometrydashfiles.b-cdn.net') {
+      match = /^\/songs\/(\d{1,12})\.mp3$/i.exec(u.pathname);
+      return match ? match[1] : null;
+    }
+    return null;
   } catch (_) {
     return null;
   }
 }
 
+function __gdNgFixNgUrl(url, songId) {
+  var out = String(url || '');
+  if (!songId || !/ngfiles\.com/i.test(out)) return out;
+  var folder = String(Math.floor(Number(songId) / 1000) * 1000);
+  out = out.replace(/(ngfiles\.com\/?)(\d{4,20})(?=[_\.-])/i, function (_, host) {
+    return host + folder + '/' + songId;
+  });
+  return out.replace(/(\.mp3)f(\d+)(?=$|[&#])/i, '$1?f$2');
+}
+
 function __gdNgNormalizeUrl(raw) {
-  return String(raw || '')
+  var out = String(raw || '')
+    .replace(/%3A/gi, ':')
+    .replace(/%2F/gi, '/')
+    .replace(/%3F/gi, '?')
+    .replace(/%3D/gi, '=')
+    .replace(/%26/gi, '&')
     .replace(/\\\//g, '/')
     .replace(/\\u0026/gi, '&')
     .replace(/&amp;/gi, '&');
+  /* The song-info endpoint sometimes drops the scheme slashes and the slash
+     between the Newgrounds folder and the song id. */
+  if (!/^https?:\/\//i.test(out)) {
+    if (/^https[a-z0-9]/i.test(out)) out = 'https://' + out.slice(5);
+    else if (/^http[a-z0-9]/i.test(out)) out = 'http://' + out.slice(4);
+  }
+  return out.replace(/(ngfiles\.com|b-cdn\.net|newgrounds\.com)(?=\d)/i, '$1/');
 }
 
 function __gdNgExtractMp3(html, songId) {
@@ -421,8 +486,57 @@ function __gdNgBuildReplacementInput(input, mp3Url) {
   return mp3Url;
 }
 
+function __gdNgSongCandidates(songId, originalUrl) {
+  var list = [];
+  function add(url) { if (url && list.indexOf(url) < 0) list.push(url); }
+  var host = '';
+  var original = __gdNgNormalizeUrl(originalUrl);
+  try { host = new URL(original).hostname.toLowerCase(); } catch (_) {}
+  var originalId = __gdNgSongId(original);
+  if (originalId) original = __gdNgFixNgUrl(original, originalId);
+  var content = 'https://geometrydashcontent.b-cdn.net/songs/' + songId + '.mp3';
+  var files = 'https://geometrydashfiles.b-cdn.net/songs/' + songId + '.mp3';
+  if (host === 'www.newgrounds.com' || host === 'newgrounds.com') {
+    add(content);
+    add(files);
+  } else {
+    add(original);
+    add(content);
+    add(files);
+  }
+  return list;
+}
+
+async function __gdNgSongInfoUrl(songId, signal) {
+  var endpoint = 'https://www.boomlings.com/database/getGJSongInfo.php';
+  var response = await __gdNgOriginalWispFetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'songID=' + songId + '&secret=Wmfd2893gb7',
+    signal: signal
+  }, endpoint);
+  if (!response || response.status < 200 || response.status >= 300) return null;
+  var text = await response.text();
+  if (!text || text === '-1' || text.indexOf('~|~') < 0) return null;
+  var parts = text.split('~|~');
+  for (var i = 0; i + 1 < parts.length; i += 2) {
+    if (parts[i] === '10') {
+      var url = parts[i + 1];
+      try { url = decodeURIComponent(url); } catch (_) {}
+      url = __gdNgNormalizeUrl(url);
+      var infoId = __gdNgSongId(url);
+      if (infoId) url = __gdNgFixNgUrl(url, infoId);
+      return /^https?:\/\//i.test(url) ? url : null;
+    }
+  }
+  return null;
+}
+
 window.__gdResolveNgSongUrl = __gdNgResolveSong;
 window.__gdNgResolvedSongUrls = __gdNgResolved;
+window.__gdResolvedSongUrls = __gdNgResolved;
+window.__gdSongIdFromUrl = __gdNgSongId;
+window.__gdFixNgSongUrl = __gdNgFixNgUrl;
 
 window.__gdWispFetch = async function(input, init, target) {
   var raw = String(target || (typeof input === 'string' ? input : (input && input.url)) || '');
@@ -435,42 +549,64 @@ window.__gdWispFetch = async function(input, init, target) {
   }
 
   var signal = (init && init.signal) || (input && input.signal);
-  try {
-    var mp3Url = await __gdNgResolveSong(songId, signal, false);
-    var replacementInput = __gdNgBuildReplacementInput(input, mp3Url);
-    var firstResponse = null;
-    var firstError = null;
+  var candidates = __gdNgSongCandidates(songId, raw);
+  var cached = __gdNgResolved.get(songId);
+  if (cached && cached.expiresAt > Date.now() && candidates.indexOf(cached.url) < 0) {
+    candidates.unshift(cached.url);
+  }
 
+  var lastError = null;
+  for (var i = 0; i < candidates.length; i++) {
+    var candidate = candidates[i];
     try {
-      firstResponse = await __gdNgOriginalWispFetch(replacementInput, init, mp3Url);
+      var response = await __gdNgOriginalWispFetch(
+        __gdNgBuildReplacementInput(input, candidate), init, candidate);
+      if (response && response.status >= 200 && response.status < 300) {
+        __gdNgResolved.set(songId, { url: candidate, expiresAt: Date.now() + __gdNgCacheTtl });
+        __gdNgPruneCache();
+        return response;
+      }
+      lastError = new Error('HTTP ' + String(response && response.status || 0));
     } catch (error) {
       if (signal && signal.aborted) throw error;
-      firstError = error;
+      lastError = error;
     }
-
-    if (!firstError && firstResponse && firstResponse.status < 400) {
-      return firstResponse;
-    }
-
-    console.warn('[gd-ng-resolver] resolved MP3 failed for song ' + songId +
-      (firstError ? ': ' + firstError.message : ' with HTTP ' + String(firstResponse && firstResponse.status || 0)) +
-      '; refreshing once.');
-
-    __gdNgResolved.delete(songId);
-    mp3Url = await __gdNgResolveSong(songId, signal, true);
-    replacementInput = __gdNgBuildReplacementInput(input, mp3Url);
-
-    var retryResponse = await __gdNgOriginalWispFetch(replacementInput, init, mp3Url);
-    if (!retryResponse || retryResponse.status >= 400) {
-      throw new Error('Refreshed Newgrounds MP3 returned HTTP ' +
-        String(retryResponse && retryResponse.status || 0));
-    }
-    return retryResponse;
-  } catch (error) {
-    console.warn('[gd-ng-resolver] resolution/download failed for song ' + songId +
-      '; falling back to original Newgrounds route:', error);
-    return __gdNgOriginalWispFetch.apply(this, arguments);
   }
+
+  /* The official song-info endpoint returns the real CDN URL, including when
+     the Newgrounds listen page is behind a challenge. */
+  try {
+    var infoUrl = await __gdNgSongInfoUrl(songId, signal);
+    if (infoUrl) {
+      var infoResponse = await __gdNgOriginalWispFetch(
+        __gdNgBuildReplacementInput(input, infoUrl), init, infoUrl);
+      if (infoResponse && infoResponse.status >= 200 && infoResponse.status < 300) {
+        __gdNgResolved.set(songId, { url: infoUrl, expiresAt: Date.now() + __gdNgCacheTtl });
+        __gdNgPruneCache();
+        return infoResponse;
+      }
+    }
+  } catch (error) {
+    if (signal && signal.aborted) throw error;
+  }
+
+  try {
+    var mp3Url = await __gdNgResolveSong(songId, signal, true);
+    var mp3Response = await __gdNgOriginalWispFetch(
+      __gdNgBuildReplacementInput(input, mp3Url), init, mp3Url);
+    if (mp3Response && mp3Response.status >= 200 && mp3Response.status < 300) {
+      __gdNgResolved.set(songId, { url: mp3Url, expiresAt: Date.now() + __gdNgCacheTtl });
+      __gdNgPruneCache();
+      return mp3Response;
+    }
+  } catch (error) {
+    if (signal && signal.aborted) throw error;
+    lastError = error;
+  }
+
+  console.warn('[gd-ng-resolver] all song routes failed for song ' + songId +
+    '; falling back to the original request:', lastError);
+  return __gdNgOriginalWispFetch.apply(this, arguments);
 };
 
 console.log('[gd-ng-resolver] dynamic Newgrounds song resolver installed');
@@ -1801,6 +1937,29 @@ gdLowMemory = false;
 if (gdLowMemory) {
 gdCanvas.width = 1280; gdCanvas.height = 720;
 }
+/* Phones wider than 16:9 letterbox the fixed backbuffer. Match the backbuffer
+   to the device's landscape aspect before the engine reads it, so the extra
+   width shows more of the level instead of black side bars. Changing the size
+   after boot re-zooms and cuts off the level, so this has to run here. */
+(function () {
+var isMobile = navigator.userAgentData
+  ? navigator.userAgentData.mobile
+  : /Android|iPhone|iPad|iPod|Mobile|IEMobile|Windows Phone/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+var aspectOverride = parseFloat(gdParams.get('aspect'));
+var explicitRes = gdResParam && gdResKey !== 'auto' && gdResKey !== 'default';
+if ((!isMobile && !(aspectOverride > 0)) || (explicitRes && !(aspectOverride > 0))) return;
+var stage = document.getElementById('stage');
+var aspect = (stage && stage.clientWidth && stage.clientHeight)
+  ? Math.max(stage.clientWidth, stage.clientHeight) / Math.min(stage.clientWidth, stage.clientHeight)
+  : Math.max(window.innerWidth, window.innerHeight) /
+    Math.min(window.innerWidth, window.innerHeight);
+if (aspectOverride > 0) aspect = aspectOverride;
+if (!isFinite(aspect) || aspect <= 16 / 9 + 0.01) return;
+var width = Math.min(2560, Math.max(gdCanvas.width,
+  Math.round(gdCanvas.height * aspect / 2) * 2));
+if (width > gdCanvas.width) gdCanvas.width = width;
+})();
 
 var GD_DEBUG = /[?&]debug(=|&|$)/.test(location.search);
 var GD_PERF = /[?&]perf(=|&|$)/.test(location.search);
@@ -2297,18 +2456,34 @@ var gdSavePromise = null;
 var gdSavePending = false;
 var gdSavePendingWait = false;
 var gdDeferredLevelSave = false;
+var gdForceAutosaveUntil = 0;
+var gdAutosaveRestoreTimer = null;
 function updateGameAutosave(reason) {
 if (window.Module && Module._gd_autosave_set) {
-var enabled = !/[?&]noauto(?:=|&|$)/.test(location.search) &&
-!window.__gdProgressMutation && window.gdInLevel !== true;
+var forced = Date.now() < gdForceAutosaveUntil;
+var enabled = forced || (!/[?&]noauto(?:=|&|$)/.test(location.search) &&
+!window.__gdProgressMutation && window.gdInLevel !== true);
 if (GD_DEBUG)
 console.info('[save] _gd_autosave_set ' + (enabled ? 'enabled' : 'disabled') +
 '; reason: ' + reason);
 Module._gd_autosave_set(enabled ? 1 : 0);
 }
 }
-function requestGameSave() {
+/* The engine ignores _gd_request_save while autosave is disabled, and the
+   webport disables autosave during a level to avoid stutter. Force it on for
+   the request and restore the normal state after the write. */
+function requestGameSave(forceAutosave) {
 try {
+if (forceAutosave) {
+gdForceAutosaveUntil = Date.now() + 2500;
+if (Module._gd_autosave_set) Module._gd_autosave_set(1);
+if (gdAutosaveRestoreTimer) clearTimeout(gdAutosaveRestoreTimer);
+gdAutosaveRestoreTimer = setTimeout(function () {
+gdAutosaveRestoreTimer = null;
+gdForceAutosaveUntil = 0;
+updateGameAutosave('forced save window ended');
+}, 2600);
+}
 if (Module._gd_request_save) Module._gd_request_save();
 } catch (e) { console.error('Failed to request save:', e); }
 }
@@ -2341,7 +2516,7 @@ setTimeout(tick, 50);
 });
 }
 function performSave(waitForGame) {
-requestGameSave();
+requestGameSave(waitForGame);
 if (gdSavePromise) {
 gdSavePending = true;
 if (waitForGame) gdSavePendingWait = true;
@@ -2354,6 +2529,14 @@ gdSavePendingWait = false;
 var before = shouldWait ? appDataSnapshot() : '';
 var wait = shouldWait ? waitForAppDataChange(before, 1500) : Promise.resolve();
 gdSavePromise = wait.then(function () {
+if (shouldWait) {
+gdForceAutosaveUntil = 0;
+if (gdAutosaveRestoreTimer) {
+clearTimeout(gdAutosaveRestoreTimer);
+gdAutosaveRestoreTimer = null;
+}
+updateGameAutosave('after forced save');
+}
 return saveAppData();
 }).then(function () {
 gdLastSave = Date.now();
@@ -2402,11 +2585,11 @@ if (window.gdInLevel !== true && gdDeferredLevelSave)
 scheduleSave(true, false, true);
 });
 window.addEventListener('gd-levelcomplete', function () {
-requestGameSave();
+requestGameSave(true);
 scheduleSave(true, true, true);
 /* The completion screen may still be writing the level result; ask again. */
 setTimeout(function () {
-requestGameSave();
+requestGameSave(true);
 scheduleSave(true, true, true);
 }, 1200);
 });
@@ -2414,7 +2597,7 @@ var gdLastDeathSave = 0;
 window.addEventListener('gd-death', function () {
 /* Ask the engine to persist every death, but do not scan the whole FS more
    than once every few seconds. */
-requestGameSave();
+requestGameSave(true);
 var now = Date.now();
 if (now - gdLastDeathSave < 8000) return;
 gdLastDeathSave = now;
@@ -4207,17 +4390,54 @@ document.addEventListener('pointerdown',firstPointerDown,true);
     function syncPause() { b.classList.toggle('on', window.gdInLevel === true); }
   }
 })();</script>
+<style id="gd-mobile-tab">
+#gdTabBtn{position:fixed;right:calc(10px + var(--gd-r));top:calc(60px + var(--gd-t));z-index:30;width:42px;height:42px;border-radius:50%;border:1px solid #555;background:rgba(10,10,10,.55);color:#eee;font:16px/1 monospace;display:none;padding:0;touch-action:manipulation;}
+@media (pointer:coarse){#gdTabBtn.on{display:block;}}
+</style>
+<script>(function () {
+  'use strict';
+  var isMobile = navigator.userAgentData
+    ? navigator.userAgentData.mobile
+    : /Android|iPhone|iPad|iPod|Mobile|IEMobile|Windows Phone/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!isMobile || !window.matchMedia('(pointer: coarse)').matches) return;
+  var b = document.createElement('button');
+  b.id = 'gdTabBtn';
+  b.type = 'button';
+  b.textContent = '\u2630';
+  b.title = 'Menu (Tab)';
+  b.setAttribute('aria-label', 'Open menu');
+  document.body.appendChild(b);
+  function sendTab() {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true, cancelable: true }));
+    setTimeout(function () {
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true, cancelable: true }));
+    }, 40);
+  }
+  b.addEventListener('click', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    sendTab();
+    b.blur();
+  });
+  if (typeof window.__gdWatchInLevel === 'function') {
+    window.__gdWatchInLevel(b, false);
+  } else {
+    function sync() { b.classList.toggle('on', window.gdInLevel !== true); }
+    sync();
+    setInterval(sync, 800);
+  }
+})();</script>
 <script id="gd-auto-resize">(function(){
   'use strict';
-  /* Keep the 16:9 canvas fitted to the stage. CSS alone cannot track the
-     mobile URL bar, the on-screen keyboard and fullscreen reliably across
-     browsers, so measure the stage and set the display size in pixels. The
-     engine's backbuffer is fixed; only the CSS size changes. */
+  /* Keep the canvas fitted to the stage. CSS alone cannot track the mobile
+     URL bar, the on-screen keyboard and fullscreen reliably across browsers,
+     so measure the stage and set the display size in pixels. Only the CSS
+     size changes here; the boot script may pick a wider backbuffer. */
   var canvas=document.getElementById('canvas');
   var stage=document.getElementById('stage');
   var app=document.getElementById('app');
   if(!canvas||!stage||!app) return;
-  var RATIO=16/9;
   function typing(){
     var el=document.activeElement;
     return !!(el&&el.id==='gdKeyField');
@@ -4231,7 +4451,8 @@ document.addEventListener('pointerdown',firstPointerDown,true);
     if(vh>0) app.style.height=vh+'px';
     var w=stage.clientWidth,h=stage.clientHeight;
     if(!w||!h) return;
-    var cw=Math.min(w,h*RATIO),ch=Math.min(h,w/RATIO);
+    var ratio=(canvas.width>0&&canvas.height>0)?canvas.width/canvas.height:16/9;
+    var cw=Math.min(w,h*ratio),ch=Math.min(h,w/ratio);
     canvas.style.width=Math.max(1,Math.floor(cw))+'px';
     canvas.style.height=Math.max(1,Math.floor(ch))+'px';
   }

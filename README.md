@@ -84,6 +84,11 @@ mobile-specific behaviours:
   open the system keyboard and type; Backspace, Enter and Escape work as usual.
 * **Pause button (⏸):** on mobile, it sends Escape to open the pause menu while
   a level is running.
+* **Menu button (☰):** sits below the keyboard/pause button and sends Tab, so
+  the tools menu is reachable without a physical keyboard.
+* **Wide screens:** the render buffer follows the phone's landscape aspect
+  ratio instead of a fixed 16:9, so 19.5:9 and 20:9 screens fill the display
+  instead of showing black bars at the sides.
 * **Saving:** progress is also flushed on `pagehide`, which is the only reliable
   hook on iOS Safari.
 * **Performance:** MSAA is disabled (the largest avoidable GPU cost at 1080p)
@@ -122,6 +127,7 @@ The first one starts with `?`. If you want to use more than one, join them with 
 | `?res=high` | Full resolution. |
 | `?res=0.5` | Sets the resolution yourself. Use any number from 0.25 to 1, where 1 is full resolution and lower numbers are faster but blurrier. |
 | `?res=auto` | Lets the game choose by itself (this is what happens if you don't add `?res`). |
+| `?aspect=2.17` | Forces the render buffer's aspect ratio. Use it on ultrawide screens; on phones the game picks the device's landscape ratio automatically. |
 | `?noauto` | Turns off the automatic saving that happens every so often. Use it only if you notice small freezes caused by autosave. Be careful: you may lose progress if the page closes. |
 | `?perf` | Shows performance numbers (FPS, frame time, input delay, memory use and more) in a bar at the top of the screen. Useful to check how well the game runs on your device. |
 | `?aa=1` | By default the game turns off edge smoothing (antialiasing) and asks your browser to use your high-performance graphics card, to run faster. This brings back your browser's normal behavior, which can look a bit smoother but may run slower. |
