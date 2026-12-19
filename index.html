@@ -51,9 +51,6 @@
         } else if (name === 'endstart_02.ogg') {
           // Level complete sound plays ONLY on Main/Online level completion (not editor)
           setLevelComplete(true);
-        } else if (name === 'explode_11.ogg') {
-          // Player death: flush attempts and the best run before the next one.
-          window.dispatchEvent(new Event('gd-death'));
         }
       }
     } catch (e) {}
@@ -2489,7 +2486,7 @@ if (Module._gd_request_save) Module._gd_request_save();
 }
 /* _gd_request_save only sets a flag; the engine writes the files on its next
    frame. Snapshot /AppData and wait for that write, otherwise saveAppData()
-   can persist the pre-death or pre-completion bytes over the new ones. */
+   can persist the pre-completion bytes over the new ones. */
 function appDataSnapshot() {
 try {
 var fs = Module.FS;
@@ -2593,16 +2590,9 @@ requestGameSave(true);
 scheduleSave(true, true, true);
 }, 1200);
 });
-var gdLastDeathSave = 0;
-window.addEventListener('gd-death', function () {
-/* Ask the engine to persist every death, but do not scan the whole FS more
-   than once every few seconds. */
-requestGameSave(true);
-var now = Date.now();
-if (now - gdLastDeathSave < 8000) return;
-gdLastDeathSave = now;
-scheduleSave(true, true, true);
-});
+/* Deaths are deliberately not saved: forcing an engine write on every attempt
+   caused visible hitches. Progress is flushed on completion, on leaving the
+   level, and when the page is hidden. */
 document.addEventListener('visibilitychange', function () {
 if (document.hidden) scheduleSave(true, true, true);
 });
